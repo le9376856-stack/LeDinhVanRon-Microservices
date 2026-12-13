@@ -1,0 +1,44 @@
+
+name: Docker Microservices CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate:
+    name: Validate Microservices
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Prepare environment
+        run: cp .env.example .env
+
+      - name: Validate Docker Compose
+        run: docker compose config --quiet
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+
+      - name: Validate Node.js source
+        run: node --check service2-node/server.js
+
+      - name: Verify project files
+        run: |
+          test -f compose.yml
+          test -f frontend/Dockerfile
+          test -f service1-laravel/Dockerfile
+          test -f service2-node/Dockerfile
+          test -f service3-dotnet/Dockerfile
+
+      - name: Completed
+        run: echo "CI validation completed"
