@@ -1,0 +1,40 @@
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Git / IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+
+# PHP / Laravel
+**/vendor/
+**/node_modules/
+**/storage/logs/*.log
+**/storage/framework/cache/data/*
+**/bootstrap/cache/*.php
+
+# Node.js / React
+**/dist/
+**/build/
+**/coverage/
+npm-debug.log*
+
+# .NET
+**/bin/
+**/obj/
+
+# Local database / temp
+**/data/
+*.sqlite
+*.sqlite3
+*.db
+*.db-journal
+
+# OS
+.DS_Store
+Thumbs.db

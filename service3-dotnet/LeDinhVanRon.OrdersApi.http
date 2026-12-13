@@ -1,0 +1,6 @@
+@LeDinhVanRon.OrdersApi_HostAddress = http://localhost:5155
+
+GET {{LeDinhVanRon.OrdersApi_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
