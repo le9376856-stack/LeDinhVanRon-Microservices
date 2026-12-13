@@ -7,7 +7,8 @@
 # Service 2: Node.js 26 + SQLite
 # Service 3: ASP.NET Core 8 + SQL Server 2022
 #
-# Total: 7 containers
+# Normal application containers: 7
+# Optional setup services: 2
 # ==========================================================
 
 services:
@@ -45,7 +46,6 @@ services:
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
-
       DB_CONNECTION: mysql
       DB_HOST: mysql
       DB_PORT: "3306"
@@ -85,7 +85,6 @@ services:
     build:
       context: ./service2-node
       dockerfile: Dockerfile
-
     container_name: ledinhvanron-node
 
     ports:
@@ -119,7 +118,66 @@ services:
     mem_limit: 3g
 
   # ========================================================
-  # SERVICE 3: ASP.NET CORE 8 + SQL SERVER 2022
+  # OPTIONAL SETUP: INITIALIZE SQL SERVER
+  # ========================================================
+  init-sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+
+    profiles:
+      - setup
+
+    volumes:
+      - ./service3-dotnet/database/init-orders.sql:/init/init-orders.sql:ro
+
+    environment:
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
+
+    entrypoint:
+      - /bin/bash
+      - -c
+
+    command:
+      - |
+        set -e
+
+        echo "Waiting for SQL Server..."
+
+        attempt=0
+        until /opt/mssql-tools18/bin/sqlcmd \
+          -S sqlserver \
+          -U sa \
+          -P "$$MSSQL_SA_PASSWORD" \
+          -C -b \
+          -Q "SELECT 1" > /dev/null 2>&1; do
+
+          attempt=$$((attempt + 1))
+
+          if [ "$$attempt" -ge 40 ]; then
+            echo "SQL Server connection timeout."
+            exit 1
+          fi
+
+          sleep 3
+        done
+
+        echo "Initializing OrdersDB..."
+
+        /opt/mssql-tools18/bin/sqlcmd \
+          -S sqlserver \
+          -U sa \
+          -P "$$MSSQL_SA_PASSWORD" \
+          -C -b \
+          -i /init/init-orders.sql
+
+        echo "OrdersDB initialization completed."
+
+    depends_on:
+      - sqlserver
+
+    restart: "no"
+
+  # ========================================================
+  # SERVICE 3: ASP.NET CORE 8 + SQL SERVER
   # ========================================================
   service3-dotnet:
     build:
@@ -171,6 +229,54 @@ services:
       timeout: 5s
       retries: 15
       start_period: 40s
+
+  # ========================================================
+  # OPTIONAL SETUP: LARAVEL MIGRATION + SEEDER
+  # ========================================================
+  init-laravel:
+    build:
+      context: ./service1-laravel
+      dockerfile: Dockerfile
+
+    image: ledinhvanron-laravel83
+
+    profiles:
+      - setup
+
+    volumes:
+      - ./service1-laravel/.env:/var/www/html/.env:ro
+
+    environment:
+      APP_ENV: local
+      APP_DEBUG: "true"
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: "3306"
+      DB_DATABASE: usersdb
+      DB_USERNAME: laravel_app
+      DB_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env}
+
+    entrypoint:
+      - /bin/sh
+      - -c
+
+    command:
+      - |
+        set -e
+
+        echo "Running Laravel migrations..."
+        php artisan migrate --force
+
+        echo "Running Laravel seeders..."
+        php artisan db:seed --force
+
+        echo "Laravel initialization completed."
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+    restart: "no"
 
 # ==========================================================
 # PERSISTENT DOCKER VOLUMES
