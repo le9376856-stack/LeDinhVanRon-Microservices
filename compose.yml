@@ -1,9 +1,20 @@
 
+# ==========================================================
+# LeDinhVanRon - Docker Microservices LAB 8-9
+#
+# Frontend: React 18 + Nginx
+# Service 1: Laravel 13 + PHP 8.3 + MySQL 8
+# Service 2: Node.js 26 + SQLite
+# Service 3: ASP.NET Core 8 + SQL Server 2022
+#
+# Total: 7 containers
+# ==========================================================
+
 services:
 
-  # ==========================================
+  # ========================================================
   # FRONTEND: REACT 18 + NGINX
-  # ==========================================
+  # ========================================================
   frontend:
     build:
       context: ./frontend
@@ -18,120 +29,152 @@ services:
       - service3-dotnet
     restart: unless-stopped
 
-  # ==========================================
-  # SERVICE 1: LARAVEL 13 + PHP 8.3-FPM
-  # ==========================================
+  # ========================================================
+  # SERVICE 1: LARAVEL 13 + PHP 8.3 FPM
+  # ========================================================
   service1-laravel:
+    build:
+      context: ./service1-laravel
+      dockerfile: Dockerfile
     image: ledinhvanron-laravel83
     container_name: ledinhvanron-laravel
+
     volumes:
       - ./service1-laravel/.env:/var/www/html/.env:ro
+
     environment:
       APP_ENV: local
       APP_DEBUG: "true"
+
       DB_CONNECTION: mysql
       DB_HOST: mysql
       DB_PORT: "3306"
       DB_DATABASE: usersdb
       DB_USERNAME: laravel_app
       DB_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env}
+
     depends_on:
       mysql:
         condition: service_healthy
+
     restart: unless-stopped
 
-  # ==========================================
+  # ========================================================
   # NGINX: WEB SERVER FOR LARAVEL
-  # ==========================================
+  # ========================================================
   nginx:
     image: nginx:stable-alpine
     container_name: ledinhvanron-nginx
+
     ports:
       - "8001:80"
+
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
       - ./service1-laravel/public:/var/www/html/public:ro
+
     depends_on:
       - service1-laravel
+
     restart: unless-stopped
 
-  # ==========================================
+  # ========================================================
   # SERVICE 2: NODE.JS 26 + SQLITE
-  # ==========================================
+  # ========================================================
   service2-node:
     build:
       context: ./service2-node
       dockerfile: Dockerfile
+
     container_name: ledinhvanron-node
+
     ports:
       - "8002:3000"
+
     volumes:
       - node_sqlite_data:/app/data
+
     restart: unless-stopped
 
-  # ==========================================
+  # ========================================================
   # DATABASE: SQL SERVER 2022
-  # ==========================================
+  # ========================================================
   sqlserver:
     image: mcr.microsoft.com/mssql/server:2022-latest
     container_name: ledinhvanron-sqlserver
+
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: "Developer"
       MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env}
       MSSQL_MEMORY_LIMIT_MB: "2048"
+
     ports:
       - "127.0.0.1:14333:1433"
+
     volumes:
       - orders_sqlserver_data:/var/opt/mssql
+
     restart: unless-stopped
     mem_limit: 3g
 
-  # ==========================================
-  # SERVICE 3: ASP.NET CORE 8 + SQL SERVER
-  # ==========================================
+  # ========================================================
+  # SERVICE 3: ASP.NET CORE 8 + SQL SERVER 2022
+  # ========================================================
   service3-dotnet:
     build:
       context: ./service3-dotnet
       dockerfile: Dockerfile
+
     container_name: ledinhvanron-orders
+
     ports:
       - "8003:8080"
+
     environment:
       ASPNETCORE_ENVIRONMENT: "Development"
       ASPNETCORE_URLS: "http://+:8080"
       ConnectionStrings__DefaultConnection: "Server=sqlserver,1433;Database=OrdersDB;User Id=sa;Password=${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env};Encrypt=True;TrustServerCertificate=True"
+
     depends_on:
       - sqlserver
+
     restart: unless-stopped
 
-  # ==========================================
+  # ========================================================
   # DATABASE: MYSQL 8.0 FOR LARAVEL
-  # ==========================================
+  # ========================================================
   mysql:
     image: mysql:8.0
     container_name: ledinhvanron-mysql
+
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in .env}
       MYSQL_DATABASE: usersdb
       MYSQL_USER: laravel_app
       MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD:?Set MYSQL_APP_PASSWORD in .env}
+
     ports:
       - "127.0.0.1:3307:3306"
+
     volumes:
       - users_mysql_data:/var/lib/mysql
+
     restart: unless-stopped
     mem_limit: 1g
+
     healthcheck:
-      test: ["CMD-SHELL", "MYSQL_PWD=\"$${MYSQL_ROOT_PASSWORD}\" mysqladmin ping -h 127.0.0.1 -u root --silent"]
+      test:
+        - CMD-SHELL
+        - 'MYSQL_PWD="$${MYSQL_ROOT_PASSWORD}" mysqladmin ping -h 127.0.0.1 -u root --silent'
       interval: 10s
       timeout: 5s
       retries: 15
       start_period: 40s
 
-# ==========================================
-# DOCKER VOLUMES
-# ==========================================
+# ==========================================================
+# PERSISTENT DOCKER VOLUMES
+# ==========================================================
 volumes:
   node_sqlite_data:
   orders_sqlserver_data:
